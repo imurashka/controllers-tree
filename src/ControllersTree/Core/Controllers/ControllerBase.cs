@@ -148,10 +148,24 @@ namespace Playtika.Controllers
                 case ControllerState.Running:
                 case ControllerState.Stopped:
                 {
-                    _lifetimeTokenSource?.Cancel();
-                    _compositeDisposables.Dispose();
-                    ListPool<IController>.Release(_childControllers);
-                    _state = ControllerState.Disposed;
+                    using var _ = ListPool<Exception>.Get(out var exceptionList);
+                    try
+                    {
+                        if (_lifetimeTokenSource != null)
+                        {
+                            ExecuteAndCollectExceptions(exceptionList, _lifetimeTokenSource.Cancel);
+                        }
+                        ExecuteAndCollectExceptions(exceptionList, _compositeDisposables.Dispose);
+                        if (exceptionList.Count > 0)
+                        {
+                            throw new ControllerDisposeAggregateException(exceptionList.ToList());
+                        }
+                    }
+                    finally
+                    {
+                        ListPool<IController>.Release(_childControllers);
+                        _state = ControllerState.Disposed;
+                    }
                     break;
                 }
 

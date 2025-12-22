@@ -17,6 +17,7 @@ Welcome to the Hierarchical Model-View-Controller (HMVC) Framework for Unity, a 
     - [`ControllerWithResultBase`, `ControllerWithResultBase<TArg>`, `ControllerWithResultBase<TResult>`, `ControllerWithResultBase<TArg, TResult>`](#controllerwithresultbase-controllerwithresultbasetarg-controllerwithresultbasetresult-controllerwithresultbasetarg-tresult)
   - [Binding](#binding)
   - [Error Handling](#error-handling)
+  - [Handling Dispose Exceptions](#handling-dispose-exceptions)
   - [Unit Testing](#unit-testing)
   - [Dependencies](#dependencies)
 
@@ -319,6 +320,48 @@ public class FeatureController2a : ControllerWithResultBase
         {
             Fail(exception);
         }
+    }
+}
+```
+
+## Handling Dispose Exceptions
+
+When a controller's disposable resources throw exceptions during disposal, the framework collects them into an `AggregateException` and propagates it up the call stack. To observe these exceptions (e.g., for crash reporting or logging), subscribe to the `ControllerBase.UnobservedDisposeException` event.
+
+Each leaf exception is raised exactly once, even in nested composite disposable hierarchies. If no handler is subscribed, exceptions are silently aggregated and propagated.
+
+**Setup example** — subscribe early in the application lifecycle:
+
+```csharp
+using System;
+using Playtika.Controllers;
+using UnityEngine;
+
+public static class DisposeExceptionLogger
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void RuntimeInitializeOnLoadMethod()
+    {
+        ControllerBase.UnobservedDisposeException += LogException;
+    }
+
+#if UNITY_EDITOR
+    [UnityEditor.InitializeOnLoadMethod]
+    private static void Subscribe()
+    {
+        UnityEditor.EditorApplication.playModeStateChanged += state =>
+        {
+            if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode)
+            {
+                ControllerBase.UnobservedDisposeException -= LogException;
+            }
+        };
+    }
+#endif
+
+    private static void LogException(Exception e)
+    {
+        Debug.LogException(e);
     }
 }
 ```
